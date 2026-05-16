@@ -2,6 +2,17 @@
 
 Clean rebuild of your archive-first site.
 
+## Production (Git → Cloudflare Pages)
+
+| | |
+|--|--|
+| **Pages project** | **`archive-rvw`** ([dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages)) |
+| **URL** | [https://archive-rvw.pages.dev](https://archive-rvw.pages.dev) |
+| **GitHub** | [wattagebanks/rvw.archive](https://github.com/wattagebanks/rvw.archive) · **`main`** |
+| **Build** | `npm run build` → output **`dist`** |
+
+Cloudflare Pages project names must be **1–58 lowercase characters and dashes only** ([invalid name errors](https://developers.cloudflare.com/pages/)) — so **`archive.rvw` is not a valid slug**; this deployment uses **`archive-rvw`** (closest match). Point **archive.rvw** or any hostname at this project via **Custom domains**.
+
 ## What it does (MVP)
 
 - `/` **Archive home**: endless grid, draggable tiles (temporary), Reset button, click-to-popup (title/color/materials/sizes/date/year/collection + optional price), centered text block, dark mode toggle.
@@ -31,7 +42,7 @@ npx wrangler login
 npx wrangler d1 create rvw_archive
 ```
 
-Put the returned `database_id` into `wrangler.toml`.
+Put the returned `database_id` into [`wrangler.toml`](wrangler.toml).
 
 ### 3. Create R2 bucket
 
@@ -47,48 +58,33 @@ npx wrangler d1 execute rvw_archive --remote --file migrations/0001_init.sql
 
 ### 5. GitHub → Cloudflare Pages (automatic builds)
 
-Repository: [github.com/wattagebanks/rvw.archive](https://github.com/wattagebanks/rvw.archive)
+This repo is wired to **`archive-rvw`** via **native Git integration** (Cloudflare builds on push). If you recreate the Pages app: [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) → **Create application** → **Pages** → **Connect to Git** ([guide](https://developers.cloudflare.com/pages/get-started/git-integration/)).
 
-Before connecting, confirm `git remote -v` points at this repo (or your fork—you will authorize that repo in Cloudflare).
+**Direct-upload caveat:** If you create a project with **`wrangler pages deploy`** instead, it becomes [Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/) — you **cannot** attach Git to that project later; you’d need a new Git-connected Pages project ([docs](https://developers.cloudflare.com/pages/get-started/direct-upload/)).
 
-**If the Pages project already exists** (recommended so you reuse bindings and domains), e.g. **`rvw-archive`** created earlier via CLI or dashboard:
+**Optional:** Deploy from GitHub without Cloudflare Git using [`wrangler pages deploy`](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/) in CI (`CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`).
 
-1. Open [Cloudflare Dashboard](https://dash.cloudflare.com/) → **Workers & Pages** → select **`rvw-archive`** → **Settings** → **Builds & deployments** (sometimes labeled **Build configuration** depending on dashboard version).
-2. Choose **Connect to Git** / **Link Git repository** and authorize GitHub if prompted.
-3. Select **`wattagebanks/rvw.archive`** (or your fork).
-4. **Production branch**: `main`.
-5. **Build settings**:
-   - **Build command**: `npm run build`
-   - **Build output directory**: `dist`
-6. **Save and Deploy**.
+### 6. Environment variables (Production / Preview builds)
 
-**Otherwise** (creating a brand-new Pages app from the wizard):
+Configured in the **`archive-rvw`** project (or mirrored in the wizard):
 
-1. **Workers & Pages** → **Create application** → **Pages** → **Connect to Git**, then repeat the repo/build steps above.
-
-After Git is connected, every push to `main` updates production (`<pages-project-name>.pages.dev` and any custom domains). Pushes to other branches get **preview deployments** automatically. Each preview gets a hash URL; Cloudflare also exposes a stable branch preview alias (`branch-name.<project>.pages.dev`, normalized per [preview deployments](https://developers.cloudflare.com/pages/configuration/preview-deployments/)).
-
-### 6. Environment variables (Production and Preview builds)
-
-Under the Pages project **Variables and secrets** (or equivalent):
-
-1. **`NODE_VERSION`** = `22` (or `20`) so `npm run build` and Vite run on a compatible Node—the repo also declares Node in **`package.json`** (`engines`), but setting **`NODE_VERSION`** in Pages matches Cloudflare’s [build configuration guidance](https://developers.cloudflare.com/pages/configuration/build-image/).
-2. Optional: **`PUBLIC_R2_BASE_URL`** if you use a public-facing R2 base URL (parity with `[vars]` in `wrangler.toml`).
-
-Do this step **before** relying on CLI-only deploys disappearing; CI builds inherit these values.
+1. **`NODE_VERSION`** = `22` — also declared in **`package.json`** [`engines`](package.json); see Cloudflare’s [build image docs](https://developers.cloudflare.com/pages/configuration/build-image/).
+2. Optional: **`PUBLIC_R2_BASE_URL`** (matches `[vars]` in [`wrangler.toml`](wrangler.toml)).
 
 ### 7. Secrets (Pages, not Workers)
 
-`/admin` needs **`ADMIN_PASSWORD`** as a **Pages** secret. Set it in the Pages project’s **Secrets** UI, **after** the project exists—or from the CLI targeting **Pages** (not plain `wrangler secret put`, which targets Workers):
+`/admin` needs **`ADMIN_PASSWORD`** as a **Pages** secret ([dashboard secrets](https://developers.cloudflare.com/pages/configuration/git-integration/) or CLI):
 
 ```bash
-npx wrangler pages secret put ADMIN_PASSWORD --project-name rvw-archive
+npx wrangler pages secret put ADMIN_PASSWORD --project-name archive-rvw
 ```
+
+Avoid **`wrangler secret put`** — that targets **Workers**, not Pages.
 
 ### 8. Bindings (D1 + R2)
 
-**Bindings on Pages:** In the Pages project go to **Settings** → **Functions** and attach the same **D1** and **R2** bindings as [`wrangler.toml`](wrangler.toml) (**`DB`**, **`R2`**). Confirm the migration has been applied remotely (step **4**); if bindings are missing or mismatched, routes under `functions/` will fail at runtime.
+Ensure **D1** binding **`DB`** → database **`rvw_archive`** and **R2** binding **`R2`** → bucket **`rvw-archive`**, aligned with [`wrangler.toml`](wrangler.toml). In the dashboard: Pages project **`archive-rvw`** → **Settings** → **Functions** (see [bindings](https://developers.cloudflare.com/pages/functions/bindings/)). If migrations or bindings drift, `/api/*` routes can fail.
 
 ### 9. Optional: custom domains
 
-Under the Pages project → **Custom domains**, add **redfordvanwyatt.com** or your hostname.
+Under **`archive-rvw`** → **Custom domains**, attach **archive.rvw** (or another hostname) via DNS.
