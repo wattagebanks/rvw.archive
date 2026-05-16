@@ -45,8 +45,25 @@ npx wrangler d1 execute rvw_archive --remote --file migrations/0001_init.sql
 npx wrangler secret put ADMIN_PASSWORD
 ```
 
-6. Pages + domain:
-- Create a **Cloudflare Pages** project for this repo.
-- Add your custom domain `redfordvanwyatt` in the Pages settings.
+6. GitHub → automatic Cloudflare Pages deploys (production + feature branches)
 
-Optional: if you set a public base URL for R2 (public bucket or custom domain), set `PUBLIC_R2_BASE_URL`.
+Repository: [github.com/wattagebanks/rvw.archive](https://github.com/wattagebanks/rvw.archive)
+
+One-time connect (dashboard):
+
+1. In [Cloudflare Dashboard](https://dash.cloudflare.com/) open **Workers & Pages** → **Create application** → **Pages** → **Connect to Git**.
+2. Authorize GitHub if asked, then choose **`wattagebanks/rvw.archive`**.
+3. **Production branch**: `main`
+4. **Build settings**:
+   - **Build command**: `npm run build`
+   - **Build output directory**: `dist`
+5. Under **Environment variables (production and preview)**, add **`NODE_VERSION`** = `22` (or `20`) so Vite 8 builds reliably.
+6. **Save and Deploy**.
+
+After this, every push to `main` updates production (`<pages-project-name>.pages.dev` and any custom domains). Pushes to other branches get **preview deployments** automatically. Each preview has a unique hash URL; Cloudflare also creates a **stable branch alias** `branch-name.<pages-project-name>.pages.dev` (branch name lowercased, `/` → `-`, per [preview deployments](https://developers.cloudflare.com/pages/configuration/preview-deployments/)). Example: branch `feature/grid` → `feature-grid.<project>.pages.dev`.
+
+**Bindings on Pages:** In the Pages project go to **Settings** → **Functions** and attach the same **D1** and **R2** bindings your `wrangler.toml` uses (`DB`, `R2`), run the remote migration, and set **Secrets** (e.g. `ADMIN_PASSWORD`) for production/preview as needed.
+
+7. Custom domain (optional): add `redfordvanwyatt` (or your domain) under the Pages project’s **Custom domains**.
+
+Optional: if you use a public R2 base URL, set **`PUBLIC_R2_BASE_URL`** in Pages **Environment variables**.
