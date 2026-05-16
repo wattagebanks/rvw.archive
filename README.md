@@ -19,51 +19,76 @@ The admin password for local dev comes from `.dev.vars` (not committed).
 
 ## Cloudflare setup (once you login)
 
-1. Login:
+### 1. Login
+
 ```bash
 npx wrangler login
 ```
 
-2. Create D1:
+### 2. Create D1
+
 ```bash
 npx wrangler d1 create rvw_archive
 ```
+
 Put the returned `database_id` into `wrangler.toml`.
 
-3. Create R2 bucket:
+### 3. Create R2 bucket
+
 ```bash
 npx wrangler r2 bucket create rvw-archive
 ```
 
-4. Run migrations (remote):
+### 4. Run migrations (remote)
+
 ```bash
 npx wrangler d1 execute rvw_archive --remote --file migrations/0001_init.sql
 ```
 
-5. Set the admin password secret:
-```bash
-npx wrangler secret put ADMIN_PASSWORD
-```
-
-6. GitHub → automatic Cloudflare Pages deploys (production + feature branches)
+### 5. GitHub → Cloudflare Pages (automatic builds)
 
 Repository: [github.com/wattagebanks/rvw.archive](https://github.com/wattagebanks/rvw.archive)
 
-One-time connect (dashboard):
+Before connecting, confirm `git remote -v` points at this repo (or your fork—you will authorize that repo in Cloudflare).
 
-1. In [Cloudflare Dashboard](https://dash.cloudflare.com/) open **Workers & Pages** → **Create application** → **Pages** → **Connect to Git**.
-2. Authorize GitHub if asked, then choose **`wattagebanks/rvw.archive`**.
-3. **Production branch**: `main`
-4. **Build settings**:
+**If the Pages project already exists** (recommended so you reuse bindings and domains), e.g. **`rvw-archive`** created earlier via CLI or dashboard:
+
+1. Open [Cloudflare Dashboard](https://dash.cloudflare.com/) → **Workers & Pages** → select **`rvw-archive`** → **Settings** → **Builds & deployments** (sometimes labeled **Build configuration** depending on dashboard version).
+2. Choose **Connect to Git** / **Link Git repository** and authorize GitHub if prompted.
+3. Select **`wattagebanks/rvw.archive`** (or your fork).
+4. **Production branch**: `main`.
+5. **Build settings**:
    - **Build command**: `npm run build`
    - **Build output directory**: `dist`
-5. Under **Environment variables (production and preview)**, add **`NODE_VERSION`** = `22` (or `20`) so Vite 8 builds reliably.
 6. **Save and Deploy**.
 
-After this, every push to `main` updates production (`<pages-project-name>.pages.dev` and any custom domains). Pushes to other branches get **preview deployments** automatically. Each preview has a unique hash URL; Cloudflare also creates a **stable branch alias** `branch-name.<pages-project-name>.pages.dev` (branch name lowercased, `/` → `-`, per [preview deployments](https://developers.cloudflare.com/pages/configuration/preview-deployments/)). Example: branch `feature/grid` → `feature-grid.<project>.pages.dev`.
+**Otherwise** (creating a brand-new Pages app from the wizard):
 
-**Bindings on Pages:** In the Pages project go to **Settings** → **Functions** and attach the same **D1** and **R2** bindings your `wrangler.toml` uses (`DB`, `R2`), run the remote migration, and set **Secrets** (e.g. `ADMIN_PASSWORD`) for production/preview as needed.
+1. **Workers & Pages** → **Create application** → **Pages** → **Connect to Git**, then repeat the repo/build steps above.
 
-7. Custom domain (optional): add `redfordvanwyatt` (or your domain) under the Pages project’s **Custom domains**.
+After Git is connected, every push to `main` updates production (`<pages-project-name>.pages.dev` and any custom domains). Pushes to other branches get **preview deployments** automatically. Each preview gets a hash URL; Cloudflare also exposes a stable branch preview alias (`branch-name.<project>.pages.dev`, normalized per [preview deployments](https://developers.cloudflare.com/pages/configuration/preview-deployments/)).
 
-Optional: if you use a public R2 base URL, set **`PUBLIC_R2_BASE_URL`** in Pages **Environment variables**.
+### 6. Environment variables (Production and Preview builds)
+
+Under the Pages project **Variables and secrets** (or equivalent):
+
+1. **`NODE_VERSION`** = `22` (or `20`) so `npm run build` and Vite run on a compatible Node—the repo also declares Node in **`package.json`** (`engines`), but setting **`NODE_VERSION`** in Pages matches Cloudflare’s [build configuration guidance](https://developers.cloudflare.com/pages/configuration/build-image/).
+2. Optional: **`PUBLIC_R2_BASE_URL`** if you use a public-facing R2 base URL (parity with `[vars]` in `wrangler.toml`).
+
+Do this step **before** relying on CLI-only deploys disappearing; CI builds inherit these values.
+
+### 7. Secrets (Pages, not Workers)
+
+`/admin` needs **`ADMIN_PASSWORD`** as a **Pages** secret. Set it in the Pages project’s **Secrets** UI, **after** the project exists—or from the CLI targeting **Pages** (not plain `wrangler secret put`, which targets Workers):
+
+```bash
+npx wrangler pages secret put ADMIN_PASSWORD --project-name rvw-archive
+```
+
+### 8. Bindings (D1 + R2)
+
+**Bindings on Pages:** In the Pages project go to **Settings** → **Functions** and attach the same **D1** and **R2** bindings as [`wrangler.toml`](wrangler.toml) (**`DB`**, **`R2`**). Confirm the migration has been applied remotely (step **4**); if bindings are missing or mismatched, routes under `functions/` will fail at runtime.
+
+### 9. Optional: custom domains
+
+Under the Pages project → **Custom domains**, add **redfordvanwyatt.com** or your hostname.

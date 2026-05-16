@@ -7,7 +7,7 @@ pages_build_output_dir = "dist"
 [[d1_databases]]
 binding = "DB"
 database_name = "rvw_archive"
-database_id = "REPLACE_ME"
+database_id = "2c0eb6cc-a595-4e84-a479-3fd7503ae108"
 
 [[r2_buckets]]
 binding = "R2"
