@@ -1,0 +1,20 @@
+name = "rvw-archive"
+compatibility_date = "2026-05-12"
+
+# Cloudflare Pages
+pages_build_output_dir = "dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rvw_archive"
+database_id = "REPLACE_ME"
+
+[[r2_buckets]]
+binding = "R2"
+bucket_name = "rvw-archive"
+preview_bucket_name = "rvw-archive"
+
+[vars]
+# Set these in Cloudflare (do not commit real secrets)
+PUBLIC_R2_BASE_URL = ""
+
